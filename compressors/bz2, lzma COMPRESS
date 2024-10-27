@@ -1,3 +1,5 @@
+import bz2
+import lzma
 import os
 
 def compress_file(source_file, output_directory, archive_type):
@@ -12,13 +14,14 @@ def compress_file(source_file, output_directory, archive_type):
 
     if archive_type == 'bz2':
         with open(source_file, 'rb') as f_in:
-            with open(compressed_file, 'wb') as f_out:
-                f_out.writelines(f_in)
+            with bz2.open(compressed_file, 'wb') as f_out:
+                f_out.write(f_in.read())
                 print("файл стиснений як bz2")
+
     elif archive_type == 'lzma':
         with open(source_file, 'rb') as f_in:
-            with open(compressed_file, 'wb') as f_out:
-                f_out.writelines(f_in)
+            with lzma.open(compressed_file, 'wb') as f_out:
+                f_out.write(f_in.read())
                 print("файл стиснений як lzma")
 
 if __name__ == '__main__':
