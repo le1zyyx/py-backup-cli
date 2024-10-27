@@ -1,1 +1,29 @@
+import os
 
+def compress_file(source_file, output_directory, archive_type):
+    filename = os.path.basename(source_file)
+    filename_exp = os.path.splitext(filename)[0]
+
+    compressed_file = os.path.join(output_directory, f"{filename_exp}.{archive_type}")
+    print(compressed_file)
+
+    if archive_type not in ['bz2', 'lzma']:
+        raise ValueError("Підтримуються розширення .bz2 та .lzma")
+
+    if archive_type == 'bz2':
+        with open(source_file, 'rb') as f_in:
+            with open(compressed_file, 'wb') as f_out:
+                f_out.writelines(f_in)
+                print("файл стиснений як bz2")
+    elif archive_type == 'lzma':
+        with open(source_file, 'rb') as f_in:
+            with open(compressed_file, 'wb') as f_out:
+                f_out.writelines(f_in)
+                print("файл стиснений як lzma")
+
+if __name__ == '__main__':
+    source_file = input("Введіть шлях до файлу який ви будеете архівувати: ")
+    output_directory = input("Введіть шлях для збереження архівованого файлу: ")
+    archive_type = input("Введіть розширення (lzma або bz2): ")
+
+    compress_file(source_file, output_directory, archive_type)
