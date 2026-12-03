@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "py-backup-cli"
+version = "1.0.0"
+description = "CLI backup and archiving utility with path traversal protection"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "le1zyyx" }]
+keywords = ["backup", "cli", "compression", "security"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Environment :: Console",
+    "Topic :: System :: Archiving :: Backup",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+py-backup = "backup:main"
+
+[tool.setuptools]
+py-modules = ["backup", "compress", "decompress", "archive_safety"]
+
+[tool.setuptools.packages.find]
+include = ["compressors*", "decompressors*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
