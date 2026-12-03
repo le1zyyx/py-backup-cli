@@ -12,6 +12,7 @@ from typing import Sequence
 
 import compress as compression
 import decompress as decompression
+from archive_safety import UnsafeArchiveError, safe_extract_tar
 
 DEFAULT_EXTENSIONS = ("txt",)
 SUPPORTED_TYPES = compression.SUPPORTED_TYPES
@@ -75,12 +76,8 @@ def delete_file(file_path: str | Path) -> None:
 
 
 def unpack_tar_file(input_path: str | Path, output_path: str | Path) -> Path:
-    """Extract a tar archive into the output directory."""
-    destination = Path(output_path)
-    destination.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(input_path, "r:*") as tar:
-        tar.extractall(destination)
-    return destination
+    """Extract a tar archive after validating every member path."""
+    return safe_extract_tar(input_path, output_path)
 
 
 def compress(
@@ -179,6 +176,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     except (tarfile.TarError, zipfile.BadZipFile) as exc:
         LOGGER.error("Invalid archive: %s", exc)
+        return 1
+    except UnsafeArchiveError as exc:
+        LOGGER.error("Security check failed: %s", exc)
         return 1
     except (ValueError, OSError) as exc:
         LOGGER.error("%s", exc)
