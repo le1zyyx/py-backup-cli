@@ -1,94 +1,116 @@
-# Import required compression modules and utilities
-from compressors import gzipCompress, zipCompress, bz2Compress, lzmaCompress
-import os
-import argparse
-from datetime import datetime, timezone
+from __future__ import annotations
 
-# Define supported compression types
+import argparse
+import logging
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Sequence
+
+from compressors import bz2Compress, gzipCompress, lzmaCompress, zipCompress
+
 ZIP_COMPRESSION = "zip"
 GZIP_COMPRESSION = "gzip"
 BZ2_COMPRESSION = "bz2"
 LZMA_COMPRESSION = "lzma"
+SUPPORTED_TYPES = (ZIP_COMPRESSION, GZIP_COMPRESSION, BZ2_COMPRESSION, LZMA_COMPRESSION)
 
-def generate_archive_name(filename: str, out_directory: str) -> str:
-    """Generate unique archive name with timestamp and sequence number
-    Format: filename_YYYYMMDD_N"""
-    # Get current UTC time
-    utc_time = datetime.now(timezone.utc)
-    formatted_date = utc_time.strftime("%Y%m%d")
+LOGGER = logging.getLogger(__name__)
 
-    # Find highest sequence number for today
-    last_n = 0
-    if out_directory:
-        dir_elements = os.listdir(out_directory)
-        for dir_element in dir_elements:
-            if dir_element.startswith(filename):
-                dir_el_dot_split = dir_element.split('.')
-                dir_el_file_name = dir_el_dot_split[0]
-                dir_el_underscore_split = dir_el_file_name.split('_')
-                dir_el_date = dir_el_underscore_split[-2]
 
-                if dir_el_date != formatted_date:
+def _archive_sequence_pattern(filename: str) -> re.Pattern[str]:
+    """Build a strict matcher for archive names produced by this module."""
+    return re.compile(rf"^{re.escape(filename)}_(\d{{8}})_(\d+)(?:\..*)?$")
+
+
+def generate_archive_name(filename: str, out_directory: str | Path | None) -> str:
+    """Return a unique archive name in the form filename_YYYYMMDD_N.
+
+    Only files that exactly match the generated pattern are considered, so
+    unrelated names containing underscores are ignored instead of parsed.
+    """
+    formatted_date = datetime.now(timezone.utc).strftime("%Y%m%d")
+    pattern = _archive_sequence_pattern(filename)
+    highest_sequence = 0
+
+    if out_directory is not None:
+        directory = Path(out_directory)
+        if directory.is_dir():
+            for entry in directory.iterdir():
+                match = pattern.match(entry.name)
+                if match is None:
                     continue
+                entry_date, sequence = match.groups()
+                if entry_date == formatted_date:
+                    highest_sequence = max(highest_sequence, int(sequence))
 
-                dir_el_n = dir_el_underscore_split[-1]
-                el_n_int = int(dir_el_n)
-                if el_n_int > last_n:
-                    last_n = el_n_int
+    return f"{filename}_{formatted_date}_{highest_sequence + 1}"
 
-    return f"{filename}_{formatted_date}_{last_n + 1}"
 
-def compress(source_file_path: str, destination_file_path: str, compression_type: str):
-    """Compress file using specified compression method"""
+def compress(source_file_path: str | Path, destination_file_path: str | Path, compression_type: str) -> Path:
+    """Compress a single file using the requested backend."""
+    source = Path(source_file_path)
+    destination = Path(destination_file_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+
     if compression_type == ZIP_COMPRESSION:
-        return zipCompress.compress_file(source_file_path, destination_file_path)
+        zipCompress.compress_file(source, destination)
+    elif compression_type == GZIP_COMPRESSION:
+        gzipCompress.compress_file(source, destination)
+    elif compression_type == BZ2_COMPRESSION:
+        bz2Compress.compress_file(source, destination)
+    elif compression_type == LZMA_COMPRESSION:
+        lzmaCompress.compress_file(source, destination)
+    else:
+        raise ValueError(f"Unknown compression type: {compression_type}")
 
-    if compression_type == GZIP_COMPRESSION:
-        return gzipCompress.compress_file(source_file_path, destination_file_path)
+    return destination
 
-    if compression_type == BZ2_COMPRESSION:
-        return bz2Compress.compress_file(source_file_path, destination_file_path)
-
-    if compression_type == LZMA_COMPRESSION:
-        return lzmaCompress.compress_file(source_file_path, destination_file_path)
-
-    raise ValueError(f'Unknown compression type {compression_type}')
 
 def get_ext(compression_type: str) -> str:
-    """Get file extension for specified compression type"""
-    if compression_type == ZIP_COMPRESSION:
-        return ".zip"
-    if compression_type == GZIP_COMPRESSION:
-        return ".gz"
-    if compression_type == BZ2_COMPRESSION:
-        return ".bz2"
-    if compression_type == LZMA_COMPRESSION:
-        return ".xz"
+    """Return the file extension associated with a compression type."""
+    extensions = {
+        ZIP_COMPRESSION: ".zip",
+        GZIP_COMPRESSION: ".gz",
+        BZ2_COMPRESSION: ".bz2",
+        LZMA_COMPRESSION: ".xz",
+    }
+    try:
+        return extensions[compression_type]
+    except KeyError as exc:
+        raise ValueError(f"Unknown compression type: {compression_type}") from exc
 
-    raise ValueError(f'Unknown compression type {compression_type}')
 
-def configure_args_parser():
-    """Configure and process command line arguments"""
-    parser = argparse.ArgumentParser(description='File compression utility')
-    parser.add_argument('--input', required=True,
-                        help='Input file path')
-    parser.add_argument('--output-dir', required=True,
-                        help='Output directory path')
-    parser.add_argument('--type', choices=['zip', 'gzip', 'bz2', 'lzma'], required=True,
-                        help='Compression type')
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Compress a single file into an archive")
+    parser.add_argument("--input", required=True, help="Input file path")
+    parser.add_argument("--output-dir", required=True, help="Output directory path")
+    parser.add_argument("--type", choices=SUPPORTED_TYPES, required=True, help="Compression type")
+    return parser
 
-    args = parser.parse_args()
 
-    # Generate output filename and compress
-    directory, file = os.path.split(args.input)
-    file_name, file_ext = os.path.splitext(file)
-    destination_file_name = generate_archive_name(file_name, args.output_dir)
-    comp_type_ext = get_ext(args.type)
-    destination_file = f'{destination_file_name}{file_ext}{comp_type_ext}'
-    destination_file_path = os.path.join(args.output_dir, destination_file)
+def main(argv: Sequence[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    args = build_parser().parse_args(argv)
 
-    compress(args.input, destination_file_path, args.type)
-    print(f'Compressed file saved to: {destination_file_path}')
+    try:
+        source = Path(args.input).expanduser()
+        if not source.is_file():
+            raise FileNotFoundError(f"Input file does not exist: {source}")
 
-if __name__ == '__main__':
-    configure_args_parser()
+        output_dir = Path(args.output_dir).expanduser()
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        archive_name = generate_archive_name(source.stem, output_dir)
+        destination = output_dir / f"{archive_name}{source.suffix}{get_ext(args.type)}"
+        compress(source, destination, args.type)
+    except (OSError, ValueError) as exc:
+        LOGGER.error("%s", exc)
+        return 1
+
+    LOGGER.info("Compressed file saved to: %s", destination)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

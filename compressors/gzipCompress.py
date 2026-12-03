@@ -1,17 +1,19 @@
+from __future__ import annotations
+
 import gzip
-import os
+import shutil
+from pathlib import Path
 
-def compress_file(source_file_path: str, compressed_file_path: str):
-    """Compress a file using GZIP format
-    Args:
-        source_file_path: Path to the file to compress
-        compressed_file_path: Path where to save the compressed file
-    """
-    # Check if output file has correct extension
-    if not compressed_file_path.endswith('.gz'):
-        raise ValueError('Wrong extension, expected .gz archive')
 
-    # Read input file and compress it
-    with open(source_file_path, 'rb') as f_in:
-        with gzip.open(compressed_file_path, 'wb') as f_out:
-            f_out.writelines(f_in)
+def compress_file(source_file_path: str | Path, compressed_file_path: str | Path) -> Path:
+    """Compress a file with gzip."""
+    source = Path(source_file_path)
+    destination = Path(compressed_file_path)
+    if destination.suffix.lower() != ".gz":
+        raise ValueError("Wrong extension, expected .gz")
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with source.open("rb") as source_file, gzip.open(destination, "wb") as target_file:
+        shutil.copyfileobj(source_file, target_file)
+
+    return destination

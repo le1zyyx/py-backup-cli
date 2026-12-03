@@ -1,22 +1,19 @@
+from __future__ import annotations
+
 import gzip
-import os
+import shutil
+from pathlib import Path
 
-def decompress_file(compressed_file_path: str, decompressed_file_path: str):
-    """Decompress a GZIP archive
-    Args:
-        compressed_file_path: Path to the compressed file
-        decompressed_file_path: Path where to save the decompressed file
-    """
-    # Validate file extension
-    if not compressed_file_path.endswith('.gz'):
-        raise ValueError('Wrong extension, expected .gz archive')
 
-    # Ensure output directory exists
-    output_dir = os.path.dirname(decompressed_file_path)
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
+def decompress_file(compressed_file_path: str | Path, decompressed_file_path: str | Path) -> Path:
+    """Decompress a gzip archive."""
+    source = Path(compressed_file_path)
+    destination = Path(decompressed_file_path)
+    if source.suffix.lower() != ".gz":
+        raise ValueError("Wrong extension, expected .gz archive")
 
-    # Decompress the file
-    with gzip.open(compressed_file_path, 'rb') as f_in:
-        with open(decompressed_file_path, 'wb') as f_out:
-            f_out.write(f_in.read())
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(source, "rb") as source_file, destination.open("wb") as target_file:
+        shutil.copyfileobj(source_file, target_file)
+
+    return destination

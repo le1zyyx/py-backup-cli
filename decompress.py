@@ -1,64 +1,94 @@
-# Import required decompression modules and utilities
-from decompressors import bz2Decompress, gzipDecompress, lzmaDecompress, zipDecompress
-import os
-import argparse
+from __future__ import annotations
 
-# Define supported compression types
+import argparse
+import logging
+from pathlib import Path
+from typing import Sequence
+
+from decompressors import bz2Decompress, gzipDecompress, lzmaDecompress, zipDecompress
+
 ZIP_COMPRESSION = "zip"
 GZIP_COMPRESSION = "gzip"
 BZ2_COMPRESSION = "bz2"
 LZMA_COMPRESSION = "lzma"
 
+LOGGER = logging.getLogger(__name__)
+
+
 def get_comp_type(extension: str) -> str:
-    """Determine compression type from file extension"""
-    # Map file extensions to compression types
-    if extension == ".zip":
-        return ZIP_COMPRESSION
-    if extension == ".gz":
-        return GZIP_COMPRESSION
-    if extension == ".bz2":
-        return BZ2_COMPRESSION
-    if extension == ".xz":
-        return LZMA_COMPRESSION
+    """Return the compression type associated with a file extension."""
+    extension = extension.lower()
+    types = {
+        ".zip": ZIP_COMPRESSION,
+        ".gz": GZIP_COMPRESSION,
+        ".bz2": BZ2_COMPRESSION,
+        ".xz": LZMA_COMPRESSION,
+    }
+    try:
+        return types[extension]
+    except KeyError as exc:
+        raise ValueError(f"Unsupported compression extension: {extension}") from exc
 
-    raise ValueError(f'Don\'t know compression type for extension {extension}')
 
-def decompress(compressed_file_path: str, decompressed_file_path: str, compression_type: str):
-    """Decompress file using appropriate decompression method"""
-    if compression_type == BZ2_COMPRESSION:
-        return bz2Decompress.decompress_file(compressed_file_path, decompressed_file_path)
-    if compression_type == GZIP_COMPRESSION:
-        return gzipDecompress.decompress_file(compressed_file_path, decompressed_file_path)
-    if compression_type == LZMA_COMPRESSION:
-        return lzmaDecompress.decompress_file(compressed_file_path, decompressed_file_path)
+def decompress(
+    compressed_file_path: str | Path,
+    decompressed_file_path: str | Path,
+    compression_type: str,
+) -> Path:
+    """Decompress a single file using the requested backend."""
+    source = Path(compressed_file_path)
+    destination = Path(decompressed_file_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+
     if compression_type == ZIP_COMPRESSION:
-        return zipDecompress.decompress_file(compressed_file_path, decompressed_file_path)
+        zipDecompress.decompress_file(source, destination)
+    elif compression_type == GZIP_COMPRESSION:
+        gzipDecompress.decompress_file(source, destination)
+    elif compression_type == BZ2_COMPRESSION:
+        bz2Decompress.decompress_file(source, destination)
+    elif compression_type == LZMA_COMPRESSION:
+        lzmaDecompress.decompress_file(source, destination)
+    else:
+        raise ValueError(f"Unknown decompression type: {compression_type}")
 
-    raise ValueError(f'Don\'t know decompression type for {compression_type} compression type')
+    return destination
 
-def get_compressed_file_info(compressed_file_path: str):
-    """Extract filename and extension from compressed file path"""
-    compressed_file = os.path.split(compressed_file_path)[1]
-    (compressed_file_name, compression_extension) = os.path.splitext(compressed_file)
-    return compressed_file_name, compression_extension
 
-def configure_args_parser():
-    """Configure and process command line arguments"""
-    parser = argparse.ArgumentParser(description='File decompression utility')
-    parser.add_argument('--input', required=True,
-                        help='Input compressed file path')
-    parser.add_argument('--output-dir', required=True,
-                        help='Output directory path')
+def get_compressed_file_info(compressed_file_path: str | Path) -> tuple[str, str]:
+    """Return the stem and suffix of a compressed file path."""
+    path = Path(compressed_file_path)
+    return path.stem, path.suffix
 
-    args = parser.parse_args()
 
-    # Process file and decompress
-    compressed_file_name, compression_extension = get_compressed_file_info(args.input)
-    compression_type = get_comp_type(compression_extension)
-    decompressed_file_path = os.path.join(args.output_dir, compressed_file_name)
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Decompress a single archive file")
+    parser.add_argument("--input", required=True, help="Input compressed file path")
+    parser.add_argument("--output-dir", required=True, help="Output directory path")
+    return parser
 
-    decompress(args.input, decompressed_file_path, compression_type)
-    print(f'Decompressed file saved to: {decompressed_file_path}')
 
-if __name__ == '__main__':
-    configure_args_parser()
+def main(argv: Sequence[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    args = build_parser().parse_args(argv)
+
+    try:
+        source = Path(args.input).expanduser()
+        if not source.is_file():
+            raise FileNotFoundError(f"Input file does not exist: {source}")
+
+        output_dir = Path(args.output_dir).expanduser()
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        archive_name, extension = get_compressed_file_info(source)
+        destination = output_dir / archive_name
+        decompress(source, destination, get_comp_type(extension))
+    except (OSError, ValueError) as exc:
+        LOGGER.error("%s", exc)
+        return 1
+
+    LOGGER.info("Decompressed file saved to: %s", destination)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
