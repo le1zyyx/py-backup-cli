@@ -7,3 +7,7 @@ venv/
 dist/
 build/
 .DS_Store
+
+# Local agent state
+PROJECT_STATE.md
+.opencode/
